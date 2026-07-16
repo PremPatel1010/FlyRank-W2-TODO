@@ -1,13 +1,22 @@
-import express from 'express';
+import express from "express";
 
 const app = express();
 const PORT = 3000;
 
+app.get("/", (req, res) => {
+  res
+    .status(200)
+    .json({
+      name: "TODO API",
+      version: "1.0",
+      endpoints: ["/tasks", "/tasks/:id"],
+    });
+});
 
-app.get('/', (req, res) =>  {
-  res.status(200).send("Hello World")
-})
+app.get("/health", (req, res) => {
+  res.status(200).json({ status: "ok" });
+});
 
-app.listen(PORT, () =>  {
+app.listen(PORT, () => {
   console.log("Server is running");
-})
+});
