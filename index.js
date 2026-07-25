@@ -1,7 +1,15 @@
 import express from "express";
+import morgan from "morgan";
+
+
 
 const app = express();
 const PORT = 3000;
+
+
+app.use(morgan("dev"));
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 const tasks = [
   {
@@ -43,6 +51,29 @@ app.get("/tasks/:id", (req, res) => {
     res.status(200).json(task);
   } catch(error) {
     res.status(404).json({ message: error.message });
+  }
+});
+
+app.post("/tasks", (req, res) => {
+  try {
+
+    const { title } = req.body;
+
+    if (!title) {
+      throw new Error("'title' is required in request body");
+    }
+
+    const task = {
+      id: tasks.length + 1,
+      title,
+      done: false,
+    };
+
+    tasks.push(task);
+
+    res.status(201).json({ task, message: "Task created" });
+  } catch (error) {
+    res.status(400).json({ error: error.message });
   }
 });
 
