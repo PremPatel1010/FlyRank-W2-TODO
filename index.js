@@ -1,12 +1,14 @@
 import express from "express";
-import morgan from "morgan";
+import fs from "node:fs";
+import swaggerUi from "swagger-ui-express";
 
 const app = express();
 const PORT = 3000;
 
-app.use(morgan("dev"));
+const openApiPath = new URL("./openapi.json", import.meta.url);
+const openApiSpec = JSON.parse(fs.readFileSync(openApiPath, "utf8"));
+
 app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
 
 const tasks = [
   {
@@ -27,11 +29,17 @@ const tasks = [
 ];
 
 app.get("/", (req, res) => {
-  res.status(200).json({
-    name: "TODO API",
-    version: "1.0",
-    endpoints: ["/tasks", "/tasks/:id"],
-  });
+  res
+    .status(200)
+    .json({
+      name: "TODO API",
+      version: "1.0",
+      endpoints: ["/tasks", "/tasks/:id"],
+    });
+});
+
+app.get("/health", (req, res) => {
+  res.status(200).json({ status: "ok" });
 });
 
 app.get("/tasks", (req, res) => {
@@ -39,116 +47,98 @@ app.get("/tasks", (req, res) => {
 });
 
 app.get("/tasks/:id", (req, res) => {
-  try {
-    const id = parseInt(req.params.id);
-    const task = tasks.find((task) => task.id === id);
-    if (!task) {
-      throw new Error(`Task ${id} not found`);
-    }
-    res.status(200).json(task);
-  } catch (error) {
-    res.status(404).json({ message: error.message });
+  const id = Number(req.params.id);
+
+  if (Number.isNaN(id)) {
+    return res.status(400).json({ message: "Invalid task id" });
   }
+
+  const task = tasks.find((currentTask) => currentTask.id === id);
+
+  if (!task) {
+    return res.status(404).json({ message: "Task not found" });
+  }
+
+  return res.status(200).json(task);
 });
 
 app.post("/tasks", (req, res) => {
-  try {
-    const { title } = req.body;
+  const { title } = req.body;
 
-    if (!title) {
-      throw new Error("'title' is required in request body");
-    }
-
-    const task = {
-      id: tasks.length + 1,
-      title,
-      done: false,
-    };
-
-    tasks.push(task);
-
-    res.status(201).json({ task, message: "Task created" });
-  } catch (error) {
-    res.status(400).json({ error: error.message });
+  if (typeof title !== "string" || title.trim().length === 0) {
+    return res.status(400).json({ message: "'title' is required" });
   }
+
+  const task = {
+    id: tasks.length + 1,
+    title: title.trim(),
+    done: false,
+  };
+
+  tasks.push(task);
+
+  return res.status(201).json({ message: "Task created", task });
 });
 
 app.put("/tasks/:id", (req, res) => {
-  try {
-    const id = parseInt(req.params.id);
-    if (Number.isNaN(id)) {
-      return res.status(400).json({ message: "Invalid task id" });
-    }
+  const id = Number(req.params.id);
 
-    const task = tasks.find((task) => task.id === id);
+  if (Number.isNaN(id)) {
+    return res.status(400).json({ message: "Invalid task id" });
+  }
 
-    if (!task) {
-      return res.status(404).json({ message: "Task not found" });
-    }
+  const task = tasks.find((currentTask) => currentTask.id === id);
 
-    const { title, done } = req.body;
+  if (!task) {
+    return res.status(404).json({ message: "Task not found" });
+  }
 
-    if (title === undefined && done === undefined) {
-      return res.status(400).json({
-        message: "At least one field ('title' or 'done') is required",
-      });
-    }
+  const { title, done } = req.body;
 
-    if (title !== undefined) {
-      if (typeof title !== "string" || title.trim().length === 0) {
-        return res.status(400).json({
-          message: "'title' must be a non-empty string",
-        });
-      }
-      task.title = title.trim();
-    }
-
-    if (done !== undefined) {
-      if (typeof done !== "boolean") {
-        return res.status(400).json({
-          message: "'done' must be a boolean",
-        });
-      }
-      task.done = done;
-    }
-
-    res.status(200).json({
-      message: "Task changed",
-      task,
-    });
-  } catch (error) {
-    res.status(400).json({
-      message: error.message,
+  if (title === undefined && done === undefined) {
+    return res.status(400).json({
+      message: "At least one field ('title' or 'done') is required",
     });
   }
+
+  if (title !== undefined) {
+    if (typeof title !== "string" || title.trim().length === 0) {
+      return res.status(400).json({ message: "'title' must be a non-empty string" });
+    }
+
+    task.title = title.trim();
+  }
+
+  if (done !== undefined) {
+    if (typeof done !== "boolean") {
+      return res.status(400).json({ message: "'done' must be a boolean" });
+    }
+
+    task.done = done;
+  }
+
+  return res.status(200).json({ message: "Task changed", task });
 });
 
 app.delete("/tasks/:id", (req, res) => {
-  try {
-    const id = parseInt(req.params.id);
-    if (Number.isNaN(id)) {
-      return res.status(400).json({ message: "Invalid task id" });
-    }
+  const id = Number(req.params.id);
 
-    const task = tasks.find((task) => task.id === id);
-
-    if (!task) {
-      return res.status(404).json({ message: "Task not found" });
-    }
-
-    const index = tasks.findIndex((task) => task.id === id);
-    tasks.splice(index, 1);
-    res.status(204).send();
-  } catch (error) {
-    res.status(400).json({
-      message: error.message,
-    });
+  if (Number.isNaN(id)) {
+    return res.status(400).json({ message: "Invalid task id" });
   }
+
+  const taskIndex = tasks.findIndex((currentTask) => currentTask.id === id);
+
+  if (taskIndex === -1) {
+    return res.status(404).json({ message: "Task not found" });
+  }
+
+  tasks.splice(taskIndex, 1);
+
+  return res.status(204).send();
 });
 
-app.get("/health", (req, res) => {
-  res.status(200).json({ status: "ok" });
-});
+app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiSpec));
 
 app.listen(PORT, () => {
   console.log("Server is running");
